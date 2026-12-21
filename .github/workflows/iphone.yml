@@ -1,0 +1,42 @@
+name: BinaMuda iPhone
+on:
+  push:
+    branches: [ios/binamuda-iphone]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter 3.44.6
+        run: |
+          git clone --depth 1 --branch 3.44.6 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build unsigned iPhone app
+        run: |
+          flutter config --no-analytics
+          flutter precache --ios
+          flutter pub get
+          flutter build ios --release --no-codesign --no-pub
+      - name: Package for personal signing
+        run: |
+          cd build/ios/iphoneos
+          plutil -lint Runner.app/Info.plist
+          test -x Runner.app/Runner
+          mkdir Payload
+          mv Runner.app Payload/
+          ditto -c -k --keepParent --norsrc Payload BinaMuda-unsigned.ipa
+          unzip -tq BinaMuda-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BinaMuda-iPhone
+          path: build/ios/iphoneos/BinaMuda-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
